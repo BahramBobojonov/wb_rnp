@@ -192,3 +192,9 @@ def test_hourly_deltas_use_start_of_hour_baseline_for_idempotent_retries():
 
     assert "p.observed_at < date_trunc('hour', cur.observed_at" in source
     assert "p.observed_at < date_trunc('hour', c.observed_at" in source
+
+
+def test_serp_stage_falls_back_to_batch_start_when_page_time_is_null():
+    source = " ".join(inspect.getsource(Repository.refresh_derived_stage).lower().split())
+
+    assert "coalesce(max(p.page_fetched_at), max(b.batch_started_at_utc), max(b.created_at))" in source

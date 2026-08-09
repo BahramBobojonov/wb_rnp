@@ -263,7 +263,8 @@ class Repository:
                        percentile_cont(0.5) WITHIN GROUP (ORDER BY price_rub) AS market_median_price
                   FROM product_prices GROUP BY batch_id
             ), product AS (
-                SELECT p.batch_id, p.nm_id, max(p.page_fetched_at) AS observed_at,
+                SELECT p.batch_id, p.nm_id,
+                       coalesce(max(p.page_fetched_at), max(b.batch_started_at_utc), max(b.created_at)) AS observed_at,
                        avg(p.global_position) AS avg_position,
                        percentile_cont(0.5) WITHIN GROUP (ORDER BY p.global_position) AS median_position,
                        min(p.global_position) AS best_position, max(p.global_position) AS worst_position,
