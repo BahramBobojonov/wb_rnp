@@ -93,6 +93,15 @@ class RecordingConnection:
         self.executed.append(("execute", " ".join(sql.split()), params))
         return self
 
+    def cursor(self):
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        pass
+
     def executemany(self, sql, params):
         self.executed.append(("executemany", " ".join(sql.split()), list(params)))
         return self
@@ -148,6 +157,34 @@ def test_finish_run_persists_source_counts_as_jsonb():
 
     params = connection.executed[-1][2]
     assert isinstance(params[1], Jsonb)
+
+
+def test_bulk_writes_use_psycopg_cursor_executemany():
+    class Cursor:
+        def __init__(self):
+            self.calls = []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def executemany(self, sql, values):
+            self.calls.append((sql, list(values)))
+
+    class Connection:
+        def __init__(self):
+            self.cursor_value = Cursor()
+
+        def cursor(self):
+            return self.cursor_value
+
+    connection = Connection()
+
+    Repository(connection)._insert_snapshots("INSERT INTO sample VALUES (%s)", [(1,)])
+
+    assert connection.cursor_value.calls == [("INSERT INTO sample VALUES (%s)", [(1,)])]
 
 
 def test_hourly_deltas_use_start_of_hour_baseline_for_idempotent_retries():

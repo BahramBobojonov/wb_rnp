@@ -64,7 +64,7 @@ class Repository:
             )
             for row in records
         ]
-        self.connection.executemany(
+        self._executemany(
             """
             INSERT INTO raw.order_feed_current (
                 owner_id, srid, nm_id, chrt_id, created_at, updated_at, status,
@@ -80,7 +80,7 @@ class Repository:
             """,
             current_values,
         )
-        self.connection.executemany(
+        self._executemany(
             """
             INSERT INTO raw.order_feed_status_history (
                 owner_id, srid, nm_id, status, updated_at, first_seen_at, raw_payload
@@ -92,7 +92,7 @@ class Repository:
                 for row in records
             ],
         )
-        self.connection.executemany(
+        self._executemany(
             """
             INSERT INTO core.dim_product (owner_id, nm_id)
             VALUES (%s, %s) ON CONFLICT (owner_id, nm_id) DO NOTHING
@@ -151,7 +151,7 @@ class Repository:
             ],
         )
         if records:
-            self.connection.executemany(
+            self._executemany(
                 """
                 INSERT INTO core.dim_product (owner_id, nm_id)
                 VALUES (%s, %s) ON CONFLICT (owner_id, nm_id) DO NOTHING
@@ -167,7 +167,11 @@ class Repository:
 
     def _insert_snapshots(self, sql: str, values: list[tuple]) -> None:
         if values:
-            self.connection.executemany(sql, values)
+            self._executemany(sql, values)
+
+    def _executemany(self, sql: str, values) -> None:
+        with self.connection.cursor() as cursor:
+            cursor.executemany(sql, values)
 
     def refresh_derived_stage(self, owner_id: str, observed_at: datetime) -> None:
         self.connection.execute(
