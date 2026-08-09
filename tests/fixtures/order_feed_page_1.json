@@ -1,0 +1,23 @@
+{
+  "data": {
+    "snapshotTime": "2026-08-10T18:00:00+05:00",
+    "currency": "RUB",
+    "orders": [
+      {
+        "nmId": 101,
+        "chrtId": 1001,
+        "srid": "order-1",
+        "createdAt": "2026-08-10T17:12:00+05:00",
+        "updatedAt": "2026-08-10T17:12:00+05:00",
+        "status": "created",
+        "warehouseName": "Коледино",
+        "warehouseRegion": "Центральный",
+        "isMp": false,
+        "destinationCity": "Екатеринбург",
+        "destinationDistrict": "Уральский",
+        "sellerPrice": 1200.50,
+        "isB2b": false
+      }
+    ]
+  }
+}

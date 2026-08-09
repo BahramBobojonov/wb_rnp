@@ -1,0 +1,23 @@
+{
+  "data": {
+    "snapshotTime": "2026-08-10T18:00:00+05:00",
+    "currency": "RUB",
+    "orders": [
+      {
+        "nmId": 102,
+        "chrtId": 1002,
+        "srid": "order-2",
+        "createdAt": "2026-08-10T17:35:00+05:00",
+        "updatedAt": "2026-08-10T18:02:00+05:00",
+        "status": "buyout",
+        "warehouseName": "Казань",
+        "warehouseRegion": "Приволжский",
+        "isMp": true,
+        "destinationCity": "Казань",
+        "destinationDistrict": "Приволжский",
+        "sellerPrice": 900,
+        "isB2b": true
+      }
+    ]
+  }
+}

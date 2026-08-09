@@ -1,0 +1,65 @@
+import json
+from datetime import datetime
+from decimal import Decimal
+from pathlib import Path
+
+from wb_rnp.collectors import OrderFeedCollector
+
+
+FIXTURES = Path("tests/fixtures")
+
+
+class FakeHttp:
+    def __init__(self, responses):
+        self.responses = iter(responses)
+        self.calls = []
+
+    def request_json(self, method, url, token, *, params=None, payload=None):
+        self.calls.append({"method": method, "url": url, "token": token, "payload": payload})
+        return next(self.responses)
+
+
+def load(name):
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+
+
+def test_order_feed_reuses_first_snapshot_for_pagination():
+    empty = {"data": {"snapshotTime": "2026-08-10T18:00:00+05:00", "currency": "RUB", "orders": []}}
+    http = FakeHttp([load("order_feed_page_1.json"), load("order_feed_page_2.json"), empty])
+    collector = OrderFeedCollector(http, limit=1)
+
+    rows = collector.fetch(
+        "main",
+        "secret",
+        datetime.fromisoformat("2026-08-10T00:00:00+05:00"),
+        datetime.fromisoformat("2026-08-10T23:59:59+05:00"),
+    )
+
+    assert [call["payload"]["pagination"]["offset"] for call in http.calls] == [0, 1, 2]
+    assert "snapshotTime" not in http.calls[0]["payload"]
+    assert http.calls[1]["payload"]["snapshotTime"] == "2026-08-10T18:00:00+05:00"
+    assert http.calls[2]["payload"]["snapshotTime"] == "2026-08-10T18:00:00+05:00"
+    assert all(call["payload"]["selectedPeriod"] == http.calls[0]["payload"]["selectedPeriod"] for call in http.calls)
+    assert [row.srid for row in rows] == ["order-1", "order-2"]
+    assert rows[0].seller_price == Decimal("1200.5")
+    assert rows[0].created_at.tzinfo is not None
+
+
+def test_order_feed_rejects_snapshot_change_mid_pagination():
+    changed = load("order_feed_page_2.json")
+    changed["data"]["snapshotTime"] = "2026-08-10T18:01:00+05:00"
+    http = FakeHttp([load("order_feed_page_1.json"), changed])
+    collector = OrderFeedCollector(http, limit=1)
+
+    try:
+        collector.fetch(
+            "main",
+            "secret",
+            datetime.fromisoformat("2026-08-10T00:00:00+05:00"),
+            datetime.fromisoformat("2026-08-10T23:59:59+05:00"),
+        )
+    except ValueError as error:
+        assert "snapshotTime changed" in str(error)
+    else:
+        raise AssertionError("snapshot change must fail")
+
