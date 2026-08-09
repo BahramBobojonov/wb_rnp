@@ -1,8 +1,9 @@
 from pathlib import Path
 from datetime import datetime
 from decimal import Decimal
+import inspect
 
-from wb_rnp.db import split_migration_statements
+from wb_rnp.db import apply_migrations, split_migration_statements
 from wb_rnp.models import OrderRecord
 from wb_rnp.repository import Repository
 
@@ -50,6 +51,39 @@ def test_migration_split_uses_only_explicit_breakpoints():
     ]
 
 
+def test_apply_migrations_records_version():
+    class Cursor:
+        def __init__(self):
+            self.calls = []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def execute(self, sql, params=None):
+            self.calls.append((" ".join(sql.split()).lower(), params))
+
+    class Connection:
+        def __init__(self):
+            self.cursor_value = Cursor()
+            self.committed = False
+
+        def cursor(self):
+            return self.cursor_value
+
+        def commit(self):
+            self.committed = True
+
+    connection = Connection()
+
+    apply_migrations(connection)
+
+    assert any("insert into ops.schema_migrations" in sql for sql, _ in connection.cursor_value.calls)
+    assert connection.committed is True
+
+
 class RecordingConnection:
     def __init__(self):
         self.executed = []
@@ -89,3 +123,24 @@ def test_upsert_orders_records_current_and_idempotent_status_history():
     assert "on conflict (owner_id, srid) do update" in sql
     assert "on conflict (owner_id, srid, status, updated_at) do nothing" in sql
     assert affected_dates == {datetime(2026, 8, 10).date()}
+
+
+def test_quality_issue_is_persisted_with_structured_details():
+    connection = RecordingConnection()
+    repository = Repository(connection)
+
+    repository.record_quality_issue(
+        run_id=None, owner_id="main", source_name="mart", severity="error",
+        issue_code="order_reconciliation", details={"hours": 2},
+    )
+
+    sql = connection.executed[-1][1].lower()
+    assert "insert into ops.data_quality" in sql
+    assert connection.executed[-1][2][4] == "order_reconciliation"
+
+
+def test_hourly_deltas_use_start_of_hour_baseline_for_idempotent_retries():
+    source = " ".join(inspect.getsource(Repository.refresh_derived_stage).lower().split())
+
+    assert "p.observed_at < date_trunc('hour', cur.observed_at" in source
+    assert "p.observed_at < date_trunc('hour', c.observed_at" in source

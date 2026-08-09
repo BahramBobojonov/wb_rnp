@@ -36,9 +36,9 @@ def test_order_feed_reuses_first_snapshot_for_pagination():
     )
 
     assert [call["payload"]["pagination"]["offset"] for call in http.calls] == [0, 1, 2]
-    assert "snapshotTime" not in http.calls[0]["payload"]
-    assert http.calls[1]["payload"]["snapshotTime"] == "2026-08-10T18:00:00+05:00"
-    assert http.calls[2]["payload"]["snapshotTime"] == "2026-08-10T18:00:00+05:00"
+    assert "snapshotTime" not in http.calls[0]["payload"]["pagination"]
+    assert http.calls[1]["payload"]["pagination"]["snapshotTime"] == "2026-08-10T18:00:00+05:00"
+    assert http.calls[2]["payload"]["pagination"]["snapshotTime"] == "2026-08-10T18:00:00+05:00"
     assert all(call["payload"]["selectedPeriod"] == http.calls[0]["payload"]["selectedPeriod"] for call in http.calls)
     assert [row.srid for row in rows] == ["order-1", "order-2"]
     assert rows[0].seller_price == Decimal("1200.5")

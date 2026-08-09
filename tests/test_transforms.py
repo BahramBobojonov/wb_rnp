@@ -40,7 +40,7 @@ def test_reduce_serp_batch_returns_one_row_per_product():
     assert own.top10_share == Decimal("0.5")
     assert own.advert_share == Decimal("0.5")
     assert own.public_price == Decimal("900")
-    assert own.market_median_price == Decimal("920")
+    assert own.market_median_price == Decimal("950")
 
 
 def test_price_metrics_use_minimum_size_and_calculate_spp_and_gaps():
@@ -57,6 +57,7 @@ def test_price_metrics_use_minimum_size_and_calculate_spp_and_gaps():
     assert result.spp_rub_est == Decimal("100")
     assert result.spp_percent_est == Decimal("10")
     assert result.market_median_gap == Decimal("-100")
+    assert result.market_median_gap_percent == Decimal("-10")
 
 
 def test_kpis_keep_negative_organic_and_handle_zero_denominators():
@@ -83,4 +84,3 @@ def test_latest_asof_never_selects_future_observation():
 
     assert selected["value"] == 1
     assert age == Decimal("1")
-

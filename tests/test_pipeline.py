@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from wb_rnp.config import CabinetConfig
+import wb_rnp.cli as cli
 from wb_rnp.cli import build_parser
 from wb_rnp.pipeline import Pipeline
 
@@ -66,8 +67,13 @@ def test_run_owner_collects_all_sources_and_advances_order_watermark():
 
     assert result.owner_id == "main"
     assert result.source_counts == {"orders": 0, "funnel": 0, "ads": 0, "prices": 0}
-    assert [call[0] for call in repository.calls] == ["prices", "orders", "funnel", "ads", "stage", "watermark"]
-    assert repository.calls[-1] == ("watermark", "main", "order_feed", now)
+    assert [call[0] for call in repository.calls] == [
+        "prices", "orders", "funnel", "ads", "stage",
+        "watermark", "watermark", "watermark", "watermark",
+    ]
+    assert [call[2] for call in repository.calls if call[0] == "watermark"] == [
+        "order_feed", "funnel", "advertising", "prices",
+    ]
     assert order.calls[0][2] == now.replace(day=10) - pipeline.initial_order_lookback
 
 
@@ -77,3 +83,17 @@ def test_cli_exposes_migrate_run_and_check_commands():
     assert parser.parse_args(["migrate"]).command == "migrate"
     assert parser.parse_args(["run"]).command == "run"
     assert parser.parse_args(["check"]).command == "check"
+
+
+def test_migrate_needs_database_url_but_not_wb_tokens(monkeypatch):
+    class Connection:
+        def close(self):
+            pass
+
+    connection = Connection()
+    monkeypatch.setenv("DATABASE_URL", "postgresql://example")
+    monkeypatch.delenv("WB_ANALYTICS_TOKEN_MAIN", raising=False)
+    monkeypatch.setattr(cli, "connect", lambda url: connection)
+    monkeypatch.setattr(cli, "apply_migrations", lambda conn: None)
+
+    assert cli.main(["migrate"]) == 0

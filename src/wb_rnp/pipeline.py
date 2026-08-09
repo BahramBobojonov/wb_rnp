@@ -52,6 +52,9 @@ class Pipeline:
         repository.insert_ad_snapshots(ads)
         repository.refresh_derived_stage(owner, now)
         repository.set_watermark(owner, "order_feed", now)
+        repository.set_watermark(owner, "funnel", now)
+        repository.set_watermark(owner, "advertising", now)
+        repository.set_watermark(owner, "prices", now)
 
         affected = {(owner, local_hour(now, self.timezone))}
         for row in orders:

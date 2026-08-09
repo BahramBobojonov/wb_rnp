@@ -47,6 +47,8 @@ class PriceMetrics:
     market_median_price: Decimal | None
     market_avg_gap: Decimal | None
     market_median_gap: Decimal | None
+    market_avg_gap_percent: Decimal | None
+    market_median_gap_percent: Decimal | None
 
 
 @dataclass(frozen=True)
@@ -70,12 +72,16 @@ def snapshot_deltas(previous, current, metric_names) -> DeltaResult:
 
 
 def reduce_serp_batch(batch_id: str, rows: list[dict]) -> dict[int, SerpSkuSnapshot]:
-    market_prices = [_decimal(row.get("price_rub")) for row in rows if row.get("price_rub") is not None]
-    market_avg = sum(market_prices, Decimal(0)) / len(market_prices) if market_prices else None
-    market_median = median(market_prices) if market_prices else None
     grouped: dict[int, list[dict]] = {}
     for row in rows:
         grouped.setdefault(int(row["nm_id"]), []).append(row)
+    market_prices = [
+        min(_decimal(row["price_rub"]) for row in items if row.get("price_rub") is not None)
+        for items in grouped.values()
+        if any(row.get("price_rub") is not None for row in items)
+    ]
+    market_avg = sum(market_prices, Decimal(0)) / len(market_prices) if market_prices else None
+    market_median = median(market_prices) if market_prices else None
 
     result = {}
     for nm_id, items in grouped.items():
@@ -128,6 +134,8 @@ def calculate_price_metrics(official_sizes, public_price, market_prices) -> Pric
         market_median_price=market_median,
         market_avg_gap=public - market_avg if public is not None and market_avg is not None else None,
         market_median_gap=public - market_median if public is not None and market_median is not None else None,
+        market_avg_gap_percent=_percent(public - market_avg, market_avg) if public is not None and market_avg is not None else None,
+        market_median_gap_percent=_percent(public - market_median, market_median) if public is not None and market_median is not None else None,
     )
 
 
@@ -183,4 +191,3 @@ def _optional_decimal(value) -> Decimal | None:
 
 def _parse_datetime(value) -> datetime:
     return value if isinstance(value, datetime) else datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-

@@ -186,7 +186,9 @@ class Repository:
                   SELECT p.open_count, p.cart_count
                     FROM raw.funnel_sku_day_snapshot p
                    WHERE p.owner_id = cur.owner_id AND p.nm_id = cur.nm_id
-                     AND p.business_date = cur.business_date AND p.observed_at < cur.observed_at
+                     AND p.business_date = cur.business_date
+                     AND p.observed_at < date_trunc('hour', cur.observed_at AT TIME ZONE 'Asia/Yekaterinburg')
+                           AT TIME ZONE 'Asia/Yekaterinburg'
                    ORDER BY p.observed_at DESC LIMIT 1
               ) prev ON true
              WHERE cur.owner_id = %s AND cur.observed_at = %s AND prev.open_count IS NOT NULL
@@ -207,14 +209,21 @@ class Repository:
                   FROM raw.ads_sku_day_snapshot
                  WHERE owner_id = %s
                  GROUP BY 1, 2, 3, 4
+            ), current_snapshot AS (
+                SELECT * FROM snapshots WHERE observed_at = %s
             ), paired AS (
-                SELECT s.*,
-                       lag(views) OVER w AS prev_views, lag(clicks) OVER w AS prev_clicks,
-                       lag(carts) OVER w AS prev_carts, lag(orders) OVER w AS prev_orders,
-                       lag(spend) OVER w AS prev_spend,
-                       lag(attributed_revenue) OVER w AS prev_revenue
-                  FROM snapshots s
-                WINDOW w AS (PARTITION BY owner_id, nm_id, business_date ORDER BY observed_at)
+                SELECT c.*, p.views AS prev_views, p.clicks AS prev_clicks,
+                       p.carts AS prev_carts, p.orders AS prev_orders,
+                       p.spend AS prev_spend, p.attributed_revenue AS prev_revenue
+                  FROM current_snapshot c
+                  LEFT JOIN LATERAL (
+                      SELECT p.* FROM snapshots p
+                       WHERE p.owner_id=c.owner_id AND p.nm_id=c.nm_id
+                         AND p.business_date=c.business_date
+                         AND p.observed_at < date_trunc('hour', c.observed_at AT TIME ZONE 'Asia/Yekaterinburg')
+                               AT TIME ZONE 'Asia/Yekaterinburg'
+                       ORDER BY p.observed_at DESC LIMIT 1
+                  ) p ON true
             )
             INSERT INTO stage.ads_sku_hour_delta (
                 hour_start_local, owner_id, nm_id, views_delta, clicks_delta, carts_delta,
@@ -227,7 +236,7 @@ class Repository:
                    (views-prev_views < 0 OR clicks-prev_clicks < 0 OR carts-prev_carts < 0
                     OR orders-prev_orders < 0 OR spend-prev_spend < 0
                     OR attributed_revenue-prev_revenue < 0)
-              FROM paired WHERE observed_at = %s AND prev_views IS NOT NULL
+              FROM paired WHERE prev_views IS NOT NULL
             ON CONFLICT (hour_start_local, owner_id, nm_id) DO UPDATE SET
               views_delta=excluded.views_delta, clicks_delta=excluded.clicks_delta,
               carts_delta=excluded.carts_delta, orders_delta=excluded.orders_delta,
@@ -239,10 +248,16 @@ class Repository:
         )
         self.connection.execute(
             """
-            WITH market AS (
+            WITH expected AS (
+                SELECT batch_id, count(DISTINCT (query, dest_label)) AS queries_expected
+                  FROM serp.query_totals GROUP BY batch_id
+            ), product_prices AS (
+                SELECT batch_id, nm_id, min(price_rub) AS price_rub
+                  FROM serp.products WHERE price_rub IS NOT NULL GROUP BY batch_id, nm_id
+            ), market AS (
                 SELECT batch_id, avg(price_rub) AS market_avg_price,
                        percentile_cont(0.5) WITHIN GROUP (ORDER BY price_rub) AS market_median_price
-                  FROM serp.products WHERE price_rub IS NOT NULL GROUP BY batch_id
+                  FROM product_prices GROUP BY batch_id
             ), product AS (
                 SELECT p.batch_id, p.nm_id, max(p.page_fetched_at) AS observed_at,
                        avg(p.global_position) AS avg_position,
@@ -265,13 +280,28 @@ class Repository:
                 batch_id, observed_at, nm_id, avg_position, median_position,
                 best_position, worst_position, latest_position, top10_share, top20_share,
                 top50_share, top100_share, advert_share, public_price,
-                market_avg_price, market_median_price, query_count
+                market_avg_price, market_median_price, query_count, queries_expected
             )
             SELECT p.batch_id, p.observed_at, p.nm_id, p.avg_position, p.median_position,
                    p.best_position, p.worst_position, p.latest_position, p.top10_share,
                    p.top20_share, p.top50_share, p.top100_share, p.advert_share,
-                   p.public_price, m.market_avg_price, m.market_median_price, p.query_count
-              FROM product p JOIN market m USING (batch_id)
+                   p.public_price, m.market_avg_price, m.market_median_price, p.query_count,
+                   e.queries_expected
+              FROM product p JOIN market m USING (batch_id) JOIN expected e USING (batch_id)
             ON CONFLICT (batch_id, nm_id) DO NOTHING
             """
+        )
+
+    def record_quality_issue(
+        self, *, run_id, owner_id, source_name: str, severity: str,
+        issue_code: str, details: dict, hour_start_local=None,
+    ) -> None:
+        self.connection.execute(
+            """
+            INSERT INTO ops.data_quality (
+                run_id, owner_id, source_name, severity, issue_code,
+                details, hour_start_local
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s)
+            """,
+            (run_id, owner_id, source_name, severity, issue_code, Jsonb(details), hour_start_local),
         )

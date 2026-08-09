@@ -148,7 +148,7 @@ CREATE TABLE IF NOT EXISTS stage.serp_sku_snapshot (
     top50_share numeric(18,6), top100_share numeric(18,6),
     advert_share numeric(18,6), public_price numeric(18,2),
     market_avg_price numeric(18,2), market_median_price numeric(18,2),
-    query_count integer, PRIMARY KEY (batch_id, nm_id)
+    query_count integer, queries_expected integer, PRIMARY KEY (batch_id, nm_id)
 );
 -- statement-breakpoint
 CREATE TABLE IF NOT EXISTS mart.rnp_sku_hour (
@@ -157,6 +157,12 @@ CREATE TABLE IF NOT EXISTS mart.rnp_sku_hour (
     nm_id bigint NOT NULL,
     orders_qty bigint NOT NULL DEFAULT 0,
     ordered_revenue numeric(18,2) NOT NULL DEFAULT 0,
+    buyouts_by_order_qty bigint NOT NULL DEFAULT 0,
+    buyouts_by_order_revenue numeric(18,2) NOT NULL DEFAULT 0,
+    cancels_by_order_qty bigint NOT NULL DEFAULT 0,
+    returns_by_order_qty bigint NOT NULL DEFAULT 0,
+    defective_returns_by_order_qty bigint NOT NULL DEFAULT 0,
+    avg_hours_to_buyout numeric(18,6),
     buyouts_by_status_qty bigint NOT NULL DEFAULT 0,
     cancels_by_status_qty bigint NOT NULL DEFAULT 0,
     returns_by_status_qty bigint NOT NULL DEFAULT 0,
@@ -181,11 +187,15 @@ CREATE TABLE IF NOT EXISTS mart.rnp_sku_hour (
     spp_rub_est numeric(18,2), spp_percent_est numeric(18,6),
     market_avg_price numeric(18,2), market_median_price numeric(18,2),
     market_avg_gap numeric(18,2), market_median_gap numeric(18,2),
+    market_avg_gap_percent numeric(18,6), market_median_gap_percent numeric(18,6),
     serp_avg_position numeric(18,6), serp_median_position numeric(18,6),
     serp_best_position integer, serp_worst_position integer,
     serp_latest_position integer, serp_top10_share numeric(18,6),
     serp_top20_share numeric(18,6), serp_top50_share numeric(18,6),
     serp_top100_share numeric(18,6), serp_advert_share numeric(18,6),
+    serp_query_visibility_rate numeric(18,6),
+    serp_batches_expected integer, serp_batches_observed integer,
+    serp_position_volatility numeric(18,6), serp_price_volatility numeric(18,6),
     order_feed_observed_at timestamptz, funnel_observed_at timestamptz,
     ads_observed_at timestamptz, price_observed_at timestamptz,
     serp_observed_at timestamptz, serp_age_hours numeric(18,6),
@@ -223,4 +233,3 @@ CREATE TABLE IF NOT EXISTS ops.data_quality (
     details jsonb NOT NULL DEFAULT '{}'::jsonb,
     created_at timestamptz NOT NULL DEFAULT now()
 );
-

@@ -18,8 +18,14 @@ def split_migration_statements(sql: str) -> list[str]:
 
 def apply_migrations(connection: psycopg.Connection) -> None:
     migration = files("wb_rnp").joinpath("sql/001_initial.sql").read_text(encoding="utf-8")
+    from .mart import DAILY_VIEW_SQL
+
     with connection.cursor() as cursor:
         for statement in split_migration_statements(migration):
             cursor.execute(statement)
+        cursor.execute(DAILY_VIEW_SQL)
+        cursor.execute(
+            "INSERT INTO ops.schema_migrations (version) VALUES (%s) ON CONFLICT (version) DO NOTHING",
+            ("001_initial",),
+        )
     connection.commit()
-

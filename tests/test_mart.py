@@ -14,6 +14,15 @@ def test_rebuild_preaggregates_sources_before_joining_serp():
     assert "stage.serp_sku_snapshot" in sql
     assert "raw.order_feed_current join serp.products" not in sql
     assert "on conflict (hour_start_local, owner_id, nm_id) do update" in sql
+    assert "buyouts_by_order_qty" in sql
+    assert "buyouts_by_status_qty" in sql
+    assert "avg_hours_to_buyout" in sql
+    assert "min(updated_at) filter (where status = 'buyout')" in sql
+    assert "ops.source_watermarks" in sql
+    assert "serp_batches_observed" in sql
+    assert "serp_query_visibility_rate" in sql
+    assert "serp_position_volatility" in sql
+    assert "serp_price_volatility" in sql
 
 
 def test_daily_view_sums_flows_and_takes_last_snapshots():

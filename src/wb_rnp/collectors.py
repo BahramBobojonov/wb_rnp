@@ -33,7 +33,7 @@ class OrderFeedCollector:
                 "pagination": {"offset": offset, "limit": self.limit},
             }
             if snapshot_time is not None:
-                payload["snapshotTime"] = snapshot_time
+                payload["pagination"]["snapshotTime"] = snapshot_time
             response = self.http.request_json("POST", ORDER_FEED_URL, token, payload=payload)
             data = response.get("data") or {}
             response_snapshot = data.get("snapshotTime")

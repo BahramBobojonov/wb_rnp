@@ -25,14 +25,17 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
-    settings = Settings.from_env(os.environ)
-    connection = connect(settings.database_url)
+    database_url = os.environ.get("DATABASE_URL", "").strip()
+    if not database_url:
+        raise ValueError("Missing required environment variable: DATABASE_URL")
+    connection = connect(database_url)
     try:
         if args.command == "migrate":
             apply_migrations(connection)
             return 0
         if args.command == "check":
             return _check(connection)
+        settings = Settings.from_env(os.environ)
         return _run(connection, settings)
     finally:
         connection.close()
@@ -55,6 +58,7 @@ def _run(connection, settings: Settings) -> int:
     affected = set()
     counts = {}
     errors = []
+    mart_failed = False
     try:
         for cabinet in settings.cabinets:
             try:
@@ -68,17 +72,26 @@ def _run(connection, settings: Settings) -> int:
                 print(f"owner={cabinet.owner_id} status=failed error={type(error).__name__}")
 
         if affected:
-            with connection.transaction():
-                builder = MartBuilder()
-                builder.rebuild_hours(connection, affected)
-                mismatches = builder.reconcile(connection)
-                if mismatches:
-                    raise RuntimeError(f"order reconciliation failed for {len(mismatches)} hour(s)")
+            try:
+                with connection.transaction():
+                    builder = MartBuilder()
+                    builder.rebuild_hours(connection, affected)
+                    mismatches = builder.reconcile(connection)
+                    if mismatches:
+                        raise RuntimeError(f"order reconciliation failed for {len(mismatches)} hour(s)")
+            except Exception as error:
+                mart_failed = True
+                errors.append(f"mart: {type(error).__name__}: {error}")
+                with connection.transaction():
+                    repository.record_quality_issue(
+                        run_id=run_id, owner_id=None, source_name="mart", severity="error",
+                        issue_code="publication_failed", details={"error_type": type(error).__name__},
+                    )
 
-        status = "success" if not errors else ("partial" if counts else "failed")
+        status = "failed" if mart_failed or not counts else ("success" if not errors else "partial")
         with connection.transaction():
             repository.finish_run(run_id, status, counts, "; ".join(errors) or None)
-        return 0 if counts and status != "failed" else 1
+        return 0 if status in {"success", "partial"} else 1
     finally:
         connection.execute("SELECT pg_advisory_unlock(hashtext(%s))", ("wb_rnp_hourly",))
         connection.commit()
@@ -98,4 +111,3 @@ def _check(connection) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
