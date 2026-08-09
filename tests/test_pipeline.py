@@ -1,4 +1,5 @@
 from datetime import datetime
+import inspect
 
 from wb_rnp.config import CabinetConfig
 import wb_rnp.cli as cli
@@ -115,3 +116,9 @@ def test_run_applies_migrations_before_pipeline(monkeypatch):
 
     assert cli.main(["run"]) == 0
     assert calls == [("migrate", connection), ("run", connection, settings)]
+
+
+def test_run_retries_hours_missing_after_failed_mart_publication():
+    source = " ".join(inspect.getsource(cli._run).split())
+
+    assert "repository.list_unpublished_order_hours()" in source

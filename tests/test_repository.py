@@ -198,3 +198,28 @@ def test_serp_stage_falls_back_to_batch_start_when_page_time_is_null():
     source = " ".join(inspect.getsource(Repository.refresh_derived_stage).lower().split())
 
     assert "coalesce(max(p.page_fetched_at), max(b.batch_started_at_utc), max(b.created_at))" in source
+
+
+def test_unpublished_order_hours_are_retried_after_failed_mart_build():
+    hour = datetime.fromisoformat("2026-08-10T18:00:00+00:00")
+
+    class Result:
+        def fetchall(self):
+            return [("main", hour)]
+
+    class Connection:
+        def __init__(self):
+            self.sql = ""
+
+        def execute(self, sql, params=None):
+            self.sql = " ".join(sql.lower().split())
+            return Result()
+
+    connection = Connection()
+
+    result = Repository(connection).list_unpublished_order_hours()
+
+    assert result == {("main", hour)}
+    assert "union" in connection.sql
+    assert "not exists" in connection.sql
+    assert "mart.rnp_sku_hour" in connection.sql

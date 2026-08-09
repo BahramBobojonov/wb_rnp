@@ -75,6 +75,7 @@ def _run(connection, settings: Settings) -> int:
                     f"error={type(error).__name__}: {error}"
                 )
 
+        affected.update(repository.list_unpublished_order_hours())
         if affected:
             try:
                 with connection.transaction():

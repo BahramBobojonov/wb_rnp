@@ -165,6 +165,31 @@ class Repository:
         ).fetchall()
         return [int(row[0]) for row in rows]
 
+    def list_unpublished_order_hours(self) -> set[tuple[str, datetime]]:
+        rows = self.connection.execute(
+            """
+            WITH source_hours AS (
+                SELECT owner_id,
+                       date_trunc('hour', created_at AT TIME ZONE 'Asia/Yekaterinburg')
+                           AT TIME ZONE 'Asia/Yekaterinburg' AS hour_start_local
+                  FROM raw.order_feed_current
+                UNION
+                SELECT owner_id,
+                       date_trunc('hour', updated_at AT TIME ZONE 'Asia/Yekaterinburg')
+                           AT TIME ZONE 'Asia/Yekaterinburg' AS hour_start_local
+                  FROM raw.order_feed_status_history
+            )
+            SELECT s.owner_id, s.hour_start_local
+              FROM source_hours s
+             WHERE NOT EXISTS (
+                 SELECT 1 FROM mart.rnp_sku_hour m
+                  WHERE m.owner_id = s.owner_id
+                    AND m.hour_start_local = s.hour_start_local
+             )
+            """
+        ).fetchall()
+        return {(str(owner_id), hour_start) for owner_id, hour_start in rows}
+
     def _insert_snapshots(self, sql: str, values: list[tuple]) -> None:
         if values:
             self._executemany(sql, values)
