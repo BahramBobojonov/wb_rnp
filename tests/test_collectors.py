@@ -64,6 +64,38 @@ def test_order_feed_rejects_snapshot_change_mid_pagination():
         raise AssertionError("snapshot change must fail")
 
 
+def test_order_feed_accepts_null_snapshot_when_first_page_is_complete():
+    response = load("order_feed_page_1.json")
+    response["data"]["snapshotTime"] = None
+    http = FakeHttp([response])
+
+    rows = OrderFeedCollector(http, limit=10).fetch(
+        "main", "secret",
+        datetime.fromisoformat("2026-08-10T00:00:00+05:00"),
+        datetime.fromisoformat("2026-08-10T23:59:59+05:00"),
+    )
+
+    assert len(rows) == 1
+    assert len(http.calls) == 1
+
+
+def test_order_feed_requires_snapshot_when_another_page_may_exist():
+    response = load("order_feed_page_1.json")
+    response["data"]["snapshotTime"] = None
+    http = FakeHttp([response])
+
+    try:
+        OrderFeedCollector(http, limit=1).fetch(
+            "main", "secret",
+            datetime.fromisoformat("2026-08-10T00:00:00+05:00"),
+            datetime.fromisoformat("2026-08-10T23:59:59+05:00"),
+        )
+    except ValueError as error:
+        assert "no snapshotTime" in str(error)
+    else:
+        raise AssertionError("pagination without snapshotTime must fail")
+
+
 def test_funnel_collector_normalizes_daily_product_history():
     observed_at = datetime.fromisoformat("2026-08-10T18:10:00+05:00")
     http = FakeHttp([load("funnel_history.json")])

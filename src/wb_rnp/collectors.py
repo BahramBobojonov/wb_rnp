@@ -37,14 +37,15 @@ class OrderFeedCollector:
             response = self.http.request_json("POST", ORDER_FEED_URL, token, payload=payload)
             data = response.get("data") or {}
             response_snapshot = data.get("snapshotTime")
+            orders = data.get("orders") or []
             if snapshot_time is None:
-                if not response_snapshot:
+                if response_snapshot:
+                    snapshot_time = response_snapshot
+                elif len(orders) >= self.limit:
                     raise ValueError("Order Feed response has no snapshotTime")
-                snapshot_time = response_snapshot
             elif response_snapshot != snapshot_time:
                 raise ValueError("Order Feed snapshotTime changed during pagination")
 
-            orders = data.get("orders") or []
             rows.extend(_order_record(owner_id, item) for item in orders)
             if len(orders) < self.limit:
                 break
