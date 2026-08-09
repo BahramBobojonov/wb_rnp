@@ -97,3 +97,21 @@ def test_migrate_needs_database_url_but_not_wb_tokens(monkeypatch):
     monkeypatch.setattr(cli, "apply_migrations", lambda conn: None)
 
     assert cli.main(["migrate"]) == 0
+
+
+def test_run_applies_migrations_before_pipeline(monkeypatch):
+    class Connection:
+        def close(self):
+            pass
+
+    connection = Connection()
+    calls = []
+    settings = object()
+    monkeypatch.setenv("DATABASE_URL", "postgresql://example")
+    monkeypatch.setattr(cli, "connect", lambda url: connection)
+    monkeypatch.setattr(cli, "apply_migrations", lambda conn: calls.append(("migrate", conn)))
+    monkeypatch.setattr(cli.Settings, "from_env", lambda env: settings)
+    monkeypatch.setattr(cli, "_run", lambda conn, cfg: calls.append(("run", conn, cfg)) or 0)
+
+    assert cli.main(["run"]) == 0
+    assert calls == [("migrate", connection), ("run", connection, settings)]

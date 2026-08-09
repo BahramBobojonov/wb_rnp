@@ -35,6 +35,7 @@ def main(argv=None) -> int:
             return 0
         if args.command == "check":
             return _check(connection)
+        apply_migrations(connection)
         settings = Settings.from_env(os.environ)
         return _run(connection, settings)
     finally:
