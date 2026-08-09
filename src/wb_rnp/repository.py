@@ -168,3 +168,110 @@ class Repository:
     def _insert_snapshots(self, sql: str, values: list[tuple]) -> None:
         if values:
             self.connection.executemany(sql, values)
+
+    def refresh_derived_stage(self, owner_id: str, observed_at: datetime) -> None:
+        self.connection.execute(
+            """
+            INSERT INTO stage.funnel_sku_hour_delta (
+                hour_start_local, owner_id, nm_id, open_count_delta, cart_count_delta,
+                observed_at, revision_flag
+            )
+            SELECT date_trunc('hour', cur.observed_at AT TIME ZONE 'Asia/Yekaterinburg')
+                       AT TIME ZONE 'Asia/Yekaterinburg', cur.owner_id, cur.nm_id,
+                   cur.open_count - prev.open_count, cur.cart_count - prev.cart_count,
+                   cur.observed_at,
+                   (cur.open_count - prev.open_count < 0 OR cur.cart_count - prev.cart_count < 0)
+              FROM raw.funnel_sku_day_snapshot cur
+              LEFT JOIN LATERAL (
+                  SELECT p.open_count, p.cart_count
+                    FROM raw.funnel_sku_day_snapshot p
+                   WHERE p.owner_id = cur.owner_id AND p.nm_id = cur.nm_id
+                     AND p.business_date = cur.business_date AND p.observed_at < cur.observed_at
+                   ORDER BY p.observed_at DESC LIMIT 1
+              ) prev ON true
+             WHERE cur.owner_id = %s AND cur.observed_at = %s AND prev.open_count IS NOT NULL
+            ON CONFLICT (hour_start_local, owner_id, nm_id) DO UPDATE SET
+              open_count_delta = excluded.open_count_delta,
+              cart_count_delta = excluded.cart_count_delta,
+              observed_at = excluded.observed_at, revision_flag = excluded.revision_flag
+            """,
+            (owner_id, observed_at),
+        )
+        self.connection.execute(
+            """
+            WITH snapshots AS (
+                SELECT owner_id, nm_id, business_date, observed_at,
+                       sum(views) AS views, sum(clicks) AS clicks, sum(carts) AS carts,
+                       sum(orders) AS orders, sum(spend) AS spend,
+                       sum(attributed_revenue) AS attributed_revenue
+                  FROM raw.ads_sku_day_snapshot
+                 WHERE owner_id = %s
+                 GROUP BY 1, 2, 3, 4
+            ), paired AS (
+                SELECT s.*,
+                       lag(views) OVER w AS prev_views, lag(clicks) OVER w AS prev_clicks,
+                       lag(carts) OVER w AS prev_carts, lag(orders) OVER w AS prev_orders,
+                       lag(spend) OVER w AS prev_spend,
+                       lag(attributed_revenue) OVER w AS prev_revenue
+                  FROM snapshots s
+                WINDOW w AS (PARTITION BY owner_id, nm_id, business_date ORDER BY observed_at)
+            )
+            INSERT INTO stage.ads_sku_hour_delta (
+                hour_start_local, owner_id, nm_id, views_delta, clicks_delta, carts_delta,
+                orders_delta, spend_delta, attributed_revenue_delta, observed_at, revision_flag
+            )
+            SELECT date_trunc('hour', observed_at AT TIME ZONE 'Asia/Yekaterinburg')
+                       AT TIME ZONE 'Asia/Yekaterinburg', owner_id, nm_id,
+                   views-prev_views, clicks-prev_clicks, carts-prev_carts, orders-prev_orders,
+                   spend-prev_spend, attributed_revenue-prev_revenue, observed_at,
+                   (views-prev_views < 0 OR clicks-prev_clicks < 0 OR carts-prev_carts < 0
+                    OR orders-prev_orders < 0 OR spend-prev_spend < 0
+                    OR attributed_revenue-prev_revenue < 0)
+              FROM paired WHERE observed_at = %s AND prev_views IS NOT NULL
+            ON CONFLICT (hour_start_local, owner_id, nm_id) DO UPDATE SET
+              views_delta=excluded.views_delta, clicks_delta=excluded.clicks_delta,
+              carts_delta=excluded.carts_delta, orders_delta=excluded.orders_delta,
+              spend_delta=excluded.spend_delta,
+              attributed_revenue_delta=excluded.attributed_revenue_delta,
+              observed_at=excluded.observed_at, revision_flag=excluded.revision_flag
+            """,
+            (owner_id, observed_at),
+        )
+        self.connection.execute(
+            """
+            WITH market AS (
+                SELECT batch_id, avg(price_rub) AS market_avg_price,
+                       percentile_cont(0.5) WITHIN GROUP (ORDER BY price_rub) AS market_median_price
+                  FROM serp.products WHERE price_rub IS NOT NULL GROUP BY batch_id
+            ), product AS (
+                SELECT p.batch_id, p.nm_id, max(p.page_fetched_at) AS observed_at,
+                       avg(p.global_position) AS avg_position,
+                       percentile_cont(0.5) WITHIN GROUP (ORDER BY p.global_position) AS median_position,
+                       min(p.global_position) AS best_position, max(p.global_position) AS worst_position,
+                       (array_agg(p.global_position ORDER BY p.page_fetched_at DESC))[1] AS latest_position,
+                       avg((p.global_position <= 10)::int) AS top10_share,
+                       avg((p.global_position <= 20)::int) AS top20_share,
+                       avg((p.global_position <= 50)::int) AS top50_share,
+                       avg((p.global_position <= 100)::int) AS top100_share,
+                       avg(p.is_advert::int) AS advert_share, min(p.price_rub) AS public_price,
+                       count(DISTINCT p.query) AS query_count
+                  FROM serp.products p JOIN serp.batches b USING (batch_id)
+                 WHERE b.status = 'complete'
+                   AND NOT EXISTS (SELECT 1 FROM stage.serp_sku_snapshot s
+                                    WHERE s.batch_id=p.batch_id AND s.nm_id=p.nm_id)
+                 GROUP BY p.batch_id, p.nm_id
+            )
+            INSERT INTO stage.serp_sku_snapshot (
+                batch_id, observed_at, nm_id, avg_position, median_position,
+                best_position, worst_position, latest_position, top10_share, top20_share,
+                top50_share, top100_share, advert_share, public_price,
+                market_avg_price, market_median_price, query_count
+            )
+            SELECT p.batch_id, p.observed_at, p.nm_id, p.avg_position, p.median_position,
+                   p.best_position, p.worst_position, p.latest_position, p.top10_share,
+                   p.top20_share, p.top50_share, p.top100_share, p.advert_share,
+                   p.public_price, m.market_avg_price, m.market_median_price, p.query_count
+              FROM product p JOIN market m USING (batch_id)
+            ON CONFLICT (batch_id, nm_id) DO NOTHING
+            """
+        )
