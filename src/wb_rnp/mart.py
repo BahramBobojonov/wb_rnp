@@ -123,12 +123,18 @@ SELECT s.hour_start_local, s.owner_id, s.nm_id,
        wp.watermark_at, sp.observed_at,
        extract(epoch FROM (s.hour_start_local + interval '1 hour' - sp.observed_at)) / 3600.0,
        coalesce(fd.revision_flag, false) OR coalesce(ad.revision_flag, false),
-       (fd.open_count_delta - ad.clicks_delta < 0)
-        OR (coalesce(o.orders_qty, 0) - ad.orders_delta < 0)
-        OR (coalesce(o.ordered_revenue, 0) - ad.attributed_revenue_delta < 0),
-       wo.watermark_at IS NOT NULL AND wf.watermark_at IS NOT NULL
-        AND wa.watermark_at IS NOT NULL AND wp.watermark_at IS NOT NULL
-        AND sp.observed_at IS NOT NULL,
+       coalesce(
+           (fd.open_count_delta - ad.clicks_delta < 0)
+            OR (coalesce(o.orders_qty, 0) - ad.orders_delta < 0)
+            OR (coalesce(o.ordered_revenue, 0) - ad.attributed_revenue_delta < 0),
+           false
+       ),
+       coalesce(
+           wo.watermark_at IS NOT NULL AND wf.watermark_at IS NOT NULL
+            AND wa.watermark_at IS NOT NULL AND wp.watermark_at IS NOT NULL
+            AND sp.observed_at IS NOT NULL,
+           false
+       ),
        now()
   FROM spine s
   LEFT JOIN orders_created o USING (hour_start_local, owner_id, nm_id)

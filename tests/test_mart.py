@@ -25,6 +25,8 @@ def test_rebuild_preaggregates_sources_before_joining_serp():
     assert "serp_query_visibility_rate" in sql
     assert "serp_position_volatility" in sql
     assert "serp_price_volatility" in sql
+    assert "coalesce( (fd.open_count_delta - ad.clicks_delta < 0)" in sql
+    assert "coalesce( wo.watermark_at is not null" in sql
 
 
 def test_daily_view_sums_flows_and_takes_last_snapshots():
