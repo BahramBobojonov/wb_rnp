@@ -1,0 +1,12 @@
+[
+  {
+    "advertId": 501,
+    "days": [{
+      "date": "2026-08-10T00:00:00+03:00",
+      "apps": [{
+        "appType": 1,
+        "nm": [{"nmId": 101, "views": 1000, "clicks": 40, "atbs": 8, "orders": 3, "sum": 500.5, "sum_price": 3600}]
+      }]
+    }]
+  }
+]

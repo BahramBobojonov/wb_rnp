@@ -1,0 +1,11 @@
+{
+  "data": {
+    "listGoods": [{
+      "nmID": 101,
+      "currencyIsoCode4217": "RUB",
+      "discount": 30,
+      "clubDiscount": 5,
+      "sizes": [{"sizeID": 1001, "price": 1500, "discountedPrice": 1050, "clubDiscountedPrice": 997.5, "techSizeName": "42"}]
+    }]
+  }
+}

@@ -3,7 +3,7 @@ from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 
-from wb_rnp.collectors import OrderFeedCollector
+from wb_rnp.collectors import AdvertisingCollector, FunnelCollector, OrderFeedCollector, PriceCollector
 
 
 FIXTURES = Path("tests/fixtures")
@@ -63,3 +63,42 @@ def test_order_feed_rejects_snapshot_change_mid_pagination():
     else:
         raise AssertionError("snapshot change must fail")
 
+
+def test_funnel_collector_normalizes_daily_product_history():
+    observed_at = datetime.fromisoformat("2026-08-10T18:10:00+05:00")
+    http = FakeHttp([load("funnel_history.json")])
+
+    rows = FunnelCollector(http).fetch("main", "secret", [101], "2026-08-10", "2026-08-10", observed_at)
+
+    assert len(rows) == 1
+    assert rows[0].nm_id == 101
+    assert rows[0].open_count == 45
+    assert rows[0].order_sum == Decimal("6000")
+    assert http.calls[0]["payload"]["aggregationLevel"] == "day"
+
+
+def test_advertising_collector_normalizes_campaign_sku_day():
+    observed_at = datetime.fromisoformat("2026-08-10T18:10:00+05:00")
+    http = FakeHttp([load("fullstats.json")])
+
+    rows = AdvertisingCollector(http).fetch("main", "secret", [501], "2026-08-10", "2026-08-10", observed_at)
+
+    assert len(rows) == 1
+    assert rows[0].advert_id == 501
+    assert rows[0].nm_id == 101
+    assert rows[0].spend == Decimal("500.5")
+    assert rows[0].attributed_revenue == Decimal("3600")
+
+
+def test_price_collector_normalizes_each_size_and_stops_on_empty_page():
+    observed_at = datetime.fromisoformat("2026-08-10T18:10:00+05:00")
+    empty = {"data": {"listGoods": []}}
+    http = FakeHttp([load("official_prices.json"), empty])
+
+    rows = PriceCollector(http, limit=1).fetch("main", "secret", observed_at)
+
+    assert len(rows) == 1
+    assert rows[0].nm_id == 101
+    assert rows[0].basic_price == Decimal("1500")
+    assert rows[0].discounted_price == Decimal("1050")
+    assert rows[0].club_discounted_price == Decimal("997.5")

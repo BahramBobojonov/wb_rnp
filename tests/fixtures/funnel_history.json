@@ -1,0 +1,7 @@
+[
+  {
+    "product": {"nmId": 101},
+    "history": [{"date": "2026-08-10", "openCount": 45, "cartCount": 12, "orderCount": 5, "orderSum": 6000, "buyoutCount": 3, "buyoutSum": 3600}],
+    "currency": "RUB"
+  }
+]
