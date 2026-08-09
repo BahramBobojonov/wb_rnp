@@ -327,10 +327,11 @@ class MartBuilder:
         connection.execute(
             "CREATE TEMP TABLE temp_affected_hours (owner_id text, hour_start_local timestamptz, PRIMARY KEY (owner_id, hour_start_local)) ON COMMIT DROP"
         )
-        connection.executemany(
-            "INSERT INTO temp_affected_hours (owner_id, hour_start_local) VALUES (%s, %s) ON CONFLICT DO NOTHING",
-            sorted(affected_hours),
-        )
+        with connection.cursor() as cursor:
+            cursor.executemany(
+                "INSERT INTO temp_affected_hours (owner_id, hour_start_local) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+                sorted(affected_hours),
+            )
         connection.execute(REBUILD_SQL)
         connection.execute(DAILY_VIEW_SQL)
         return BuildResult(len(affected_hours))

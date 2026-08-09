@@ -147,7 +147,7 @@ class AdvertisingCollector:
                 for day_item in campaign.get("days") or []:
                     business_date = date.fromisoformat(day_item["date"][:10])
                     for app in day_item.get("apps") or []:
-                        for item in app.get("nm") or []:
+                        for item in app.get("nms") or app.get("nm") or []:
                             rows.append(
                                 AdSnapshot(
                                     owner_id=owner_id,

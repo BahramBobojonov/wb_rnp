@@ -1,4 +1,6 @@
-from wb_rnp.mart import DAILY_VIEW_SQL, REBUILD_SQL, RECONCILE_SQL
+from datetime import datetime, timezone
+
+from wb_rnp.mart import DAILY_VIEW_SQL, REBUILD_SQL, RECONCILE_SQL, MartBuilder
 
 
 def compact(value):
@@ -43,3 +45,37 @@ def test_reconciliation_compares_distinct_orders_and_revenue():
     assert "sum(seller_price)" in sql
     assert "sum(orders_qty)" in sql
     assert "sum(ordered_revenue)" in sql
+
+
+def test_rebuild_bulk_loads_affected_hours_through_cursor():
+    class Cursor:
+        def __init__(self):
+            self.calls = []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def executemany(self, sql, values):
+            self.calls.append((sql, list(values)))
+
+    class Connection:
+        def __init__(self):
+            self.cursor_value = Cursor()
+            self.executed = []
+
+        def cursor(self):
+            return self.cursor_value
+
+        def execute(self, sql):
+            self.executed.append(sql)
+
+    connection = Connection()
+    hour = datetime(2026, 8, 10, 18, tzinfo=timezone.utc)
+
+    result = MartBuilder().rebuild_hours(connection, {("main", hour)})
+
+    assert result.affected_hours == 1
+    assert connection.cursor_value.calls[0][1] == [("main", hour)]
