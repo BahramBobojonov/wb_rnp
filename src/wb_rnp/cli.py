@@ -70,7 +70,10 @@ def _run(connection, settings: Settings) -> int:
                 print(f"owner={cabinet.owner_id} status=collected counts={result.source_counts}")
             except Exception as error:
                 errors.append(f"{cabinet.owner_id}: {type(error).__name__}: {error}")
-                print(f"owner={cabinet.owner_id} status=failed error={type(error).__name__}")
+                print(
+                    f"owner={cabinet.owner_id} status=failed "
+                    f"error={type(error).__name__}: {error}"
+                )
 
         if affected:
             try:

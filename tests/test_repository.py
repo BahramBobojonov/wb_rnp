@@ -6,6 +6,7 @@ import inspect
 from wb_rnp.db import apply_migrations, split_migration_statements
 from wb_rnp.models import OrderRecord
 from wb_rnp.repository import Repository
+from psycopg.types.json import Jsonb
 
 
 SQL_PATH = Path("src/wb_rnp/sql/001_initial.sql")
@@ -137,6 +138,16 @@ def test_quality_issue_is_persisted_with_structured_details():
     sql = connection.executed[-1][1].lower()
     assert "insert into ops.data_quality" in sql
     assert connection.executed[-1][2][4] == "order_reconciliation"
+
+
+def test_finish_run_persists_source_counts_as_jsonb():
+    connection = RecordingConnection()
+    repository = Repository(connection)
+
+    repository.finish_run(None, "success", {"main": {"orders": 3}})
+
+    params = connection.executed[-1][2]
+    assert isinstance(params[1], Jsonb)
 
 
 def test_hourly_deltas_use_start_of_hour_baseline_for_idempotent_retries():

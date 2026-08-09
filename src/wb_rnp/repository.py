@@ -28,7 +28,7 @@ class Repository:
                SET finished_at = now(), status = %s, source_counts = %s, error = %s
              WHERE run_id = %s
             """,
-            (status, source_counts, error, run_id),
+            (status, Jsonb(source_counts), error, run_id),
         )
 
     def get_watermark(self, owner_id: str, source_name: str) -> datetime | None:
